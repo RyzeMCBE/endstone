@@ -16,16 +16,11 @@
 
 namespace endstone::core::devtools {
 
-/**
- * Captures the unmodified, framed JigsawStructureDataPacket sent by BDS.
- *
- * The packet's network ID is 313 in Bedrock 1.26.60. This avoids interpreting
- * unverified BDS JigsawStructureRegistry memory layouts. A compatible client
- * must cause BDS to send this packet before an export is available.
- */
-class JigsawPacketCapture {
+// Each packet type has its own bounded, thread-safe first-frame cache.
+template <int Id>
+class VanillaPacketCapture {
 public:
-    static constexpr int PacketId = 313;
+    static constexpr int PacketId = Id;
 
     static void capture(std::string_view framed_packet)
     {
@@ -67,5 +62,8 @@ private:
         return value;
     }
 };
+
+using JigsawPacketCapture = VanillaPacketCapture<313>;
+using CraftingPacketCapture = VanillaPacketCapture<52>;
 
 }  // namespace endstone::core::devtools

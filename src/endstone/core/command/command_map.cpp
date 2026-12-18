@@ -30,19 +30,19 @@
 #include "bedrock/server/server_instance.h"
 #include "endstone/core/command/command_usage_parser.h"
 #include "endstone/core/command/defaults/ban_command.h"
+#include "endstone/core/command/defaults/export_vanilla_command.h"
 #include "endstone/core/command/defaults/ban_ip_command.h"
 #include "endstone/core/command/defaults/ban_list_command.h"
-#include "endstone/core/command/defaults/export_vanilla_command.h"
 #include "endstone/core/command/defaults/pardon_command.h"
 #include "endstone/core/command/defaults/pardon_ip_command.h"
 #include "endstone/core/command/defaults/plugins_command.h"
 #include "endstone/core/command/defaults/reload_command.h"
+#include "endstone/core/command/defaults/restart_command.h"
 #include "endstone/core/command/defaults/seed_command.h"
 #include "endstone/core/command/defaults/status_command.h"
 #include "endstone/core/command/defaults/version_command.h"
 #include "endstone/core/command/minecraft_command_adapter.h"
 #include "endstone/core/command/minecraft_command_wrapper.h"
-#include "endstone/core/devtools/devtools_command.h"
 #include "endstone/core/permissions/default_permissions.h"
 #include "endstone/core/server.h"
 
@@ -136,6 +136,7 @@ bool EndstoneCommandMap::dispatch(CommandSender &sender, std::string command_lin
         }
         catch (const std::exception &e) {
             server_.getLogger().error("Unhandled exception executing '{}': {}", command_line, e.what());
+            sender.sendErrorMessage("An internal error occurred while attempting to perform this command");
             return false;
         }
     }
@@ -143,10 +144,12 @@ bool EndstoneCommandMap::dispatch(CommandSender &sender, std::string command_lin
     if (!custom_commands_.contains(name)) {
         // This is a vanilla command
         try {
-            return command->execute(sender, std::vector(args.begin() + 1, args.end()));
+            return static_cast<const MinecraftCommandWrapper &>(*command).dispatch(
+                sender, name + command_line.substr(args[0].size()));
         }
         catch (const std::exception &e) {
             server_.getLogger().error("Unhandled exception executing '{}': {}", command_line, e.what());
+            sender.sendErrorMessage("An internal error occurred while attempting to perform this command");
             return false;
         }
     }
@@ -168,6 +171,7 @@ bool EndstoneCommandMap::dispatch(CommandSender &sender, std::string command_lin
         }
         catch (const std::exception &e) {
             server_.getLogger().error("Unhandled exception executing '{}': {}", command_line, e.what());
+            sender.sendErrorMessage("An internal error occurred while attempting to perform this command");
             return false;
         }
     }
@@ -216,20 +220,18 @@ MinecraftCommands &EndstoneCommandMap::getHandle() const
 
 void EndstoneCommandMap::setDefaultCommands()
 {
-    registerCommand(std::make_unique<BanCommand>());
-    registerCommand(std::make_unique<BanIpCommand>());
-    registerCommand(std::make_unique<BanListCommand>());
-    registerCommand(std::make_unique<ExportVanillaCommand>());
-    registerCommand(std::make_unique<PardonCommand>());
-    registerCommand(std::make_unique<PardonIpCommand>());
-    registerCommand(std::make_unique<PluginsCommand>());
-    registerCommand(std::make_unique<ReloadCommand>());
-    registerCommand(std::make_unique<SeedCommand>());
-    registerCommand(std::make_unique<StatusCommand>());
-    registerCommand(std::make_unique<VersionCommand>());
-#ifdef ENDSTONE_WITH_DEVTOOLS
-    registerCommand(std::make_unique<DevToolsCommand>());
-#endif
+    registerCommand<BanCommand>();
+    registerCommand<BanIpCommand>();
+    registerCommand<BanListCommand>();
+    registerCommand<ExportVanillaCommand>();
+    registerCommand<PardonCommand>();
+    registerCommand<PardonIpCommand>();
+    registerCommand<PluginsCommand>();
+    registerCommand<ReloadCommand>();
+    registerCommand<RestartCommand>();
+    registerCommand<SeedCommand>();
+    registerCommand<StatusCommand>();
+    registerCommand<VersionCommand>();
 }
 
 void EndstoneCommandMap::setPluginNames()
@@ -308,7 +310,7 @@ void EndstoneCommandMap::removeEnumValueFromExisting(const std::string &enum_nam
 
     auto &enum_data = registry.enums_.at(enum_index);
     for (auto it = enum_data.values.begin(); it != enum_data.values.end();) {
-        if (it->first == CommandRegistry::Symbol::fromEnumValueIndex(enum_value_index).value()) {
+        if (it->first == enum_value_index) {
             it = enum_data.values.erase(it);
         }
         else {
@@ -448,15 +450,24 @@ bool EndstoneCommandMap::registerCommand(std::shared_ptr<Command> command)
                     success = false;
                     break;  // early stop if any of the param in the usage is invalid
                 }
-                data.chained_subcommand_symbol = static_cast<int>(it->second);
-                if (parameter.type == "message") {
-                    data.is_optional = false;
-                }
+                data.chained_subcommand_symbol = std::to_underlying(it->second);
             }
             param_data.push_back(data);
         }
 
         if (success) {
+            if (!parameters.empty() && !parameters.back().is_enum && parameters.back().type == "message") {
+                auto required = param_data;
+                for (auto &data : required) {
+                    data.is_optional = false;
+                }
+                for (std::size_t i = 0; i + 1 < param_data.size(); ++i) {
+                    if (param_data[i].is_optional) {
+                        pending_param_data.emplace_back(required.begin(), required.begin() + i);
+                    }
+                }
+                param_data = std::move(required);
+            }
             pending_param_data.push_back(param_data);
             created_enums.insert(created_enums.end(), usage_enums.begin(), usage_enums.end());
         }

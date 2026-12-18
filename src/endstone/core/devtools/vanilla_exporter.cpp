@@ -130,7 +130,9 @@ std::vector<std::filesystem::path> exportAll(const std::filesystem::path &base_p
         {"containerMixes", data.recipes.container_mixes},
         {"materialReducer", data.recipes.material_reducer},
     };
-    save_json(recipes, "recipes.json");
+    if (!data.recipes.shaped.empty()) {
+        save_json(recipes, "recipes.json");
+    }
 
     if (auto jigsaw_packet = exportJigsawPacket(base_path)) {
         files.emplace_back(*jigsaw_packet);

@@ -15,8 +15,8 @@
 #include "bedrock/world/inventory/transaction/inventory_transaction.h"
 
 #include "bedrock/world/actor/player/player.h"
-#include "bedrock/world/container.h"
-#include "bedrock/world/item/item_stack.h"
+#include "endstone/core/entity/components/inventory_transaction_restore_component.h"
+#include "endstone/runtime/hook.h"
 
 /*
 {
@@ -45,27 +45,12 @@ InventoryTransactionError InventoryTransaction::executeWorldInteraction(void *, 
     if (action.getSlot() == 0 && !action.getFromItem() && action.getToItem()) {
         const auto &drop = action.getToItem();
         auto randomly = (action.getSource().getFlags() & InventorySource::WorldInteraction_Random) != 0;
-        // #blameMojang: Player::drop only spawns the item actor. The stack itself is taken out of the
-        // slot by the item stack request the client sends alongside this transaction, and that has
-        // already been committed by the time we get here, so a refused drop (e.g. by a plugin via
-        // PlayerDropItemEvent) leaves the item nowhere and we have to hand it back to the slot it was
-        // thrown from ourselves.
+        // #blameMojang: ContainerInventory may run before or after this action, so restore once handle is done
         if (!player.drop(drop, randomly)) {
-            auto &container = player.getInventory();
             const auto slot = player.getSelectedItemSlot();
-            const auto &current = container.getItem(slot);
-            if (current.isNull()) {
-                container.setItemWithForceBalance(slot, drop, true);
-            }
-            else if (current.matchesItem(drop) && current.getCount() + drop.getCount() <= current.getMaxStackSize()) {
-                auto restored = current;
-                restored.set(current.getCount() + drop.getCount());
-                container.setItemWithForceBalance(slot, restored, true);
-            }
-            else {
-                auto leftover = drop;
-                container.addItemWithForceBalance(leftover);
-            }
+            player.getEntity()
+                .getOrAddComponent<endstone::core::InventoryTransactionRestoreComponent>()
+                .pending_restores.emplace_back(slot, drop);
         }
         result = InventoryTransactionError::NoError;
     }
