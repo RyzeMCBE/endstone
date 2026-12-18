@@ -22,6 +22,9 @@
 #include <magic_enum/magic_enum.hpp>
 
 #include "bedrock/nbt/nbt_io.h"
+#include "bedrock/network/server_network_system.h"
+#include "bedrock/server/server_instance.h"
+#include "endstone/core/devtools/jigsaw_packet_capture.h"
 #include "bedrock/network/packet/crafting_data_packet.h"
 #include "bedrock/util/string_byte_output.h"
 #include "bedrock/world/item/registry/creative_item_registry.h"
@@ -225,7 +228,24 @@ void dumpShapedRecipe(int width, int height, nlohmann::json &json)
 
 void dumpRecipes(VanillaData &data, ::Level &level)
 {
-    auto payload = CraftingDataPacketPayload::fromRecipes(level.getRecipes(), false);
+    // Endstone removed the private fromRecipes binding. Use the supported packet reader.
+    auto frame = CraftingPacketCapture::snapshot();
+    if (!frame) {
+        return;
+    }
+    ReadOnlyBinaryStream stream(*frame, false);
+    const auto raw = stream.getUnsignedVarInt().discardError();
+    if (!raw) {
+        throw std::runtime_error("Invalid CraftingData header");
+    }
+    const auto header = PacketHeader::fromRaw(raw.value());
+    auto packet = MinecraftPackets::createPacket(MinecraftPacketIds::CraftingData);
+    auto &network = EndstoneServer::getInstance().getServer().getNetwork();
+    if (header.getPacketId() != MinecraftPacketIds::CraftingData || !packet ||
+        !packet->readNoHeader(stream, network.getPacketReflectionCtx(), header.getSenderSubId()).ignoreError()) {
+        throw std::runtime_error("Invalid CraftingData packet");
+    }
+    const auto &payload = static_cast<const CraftingDataPacket &>(*packet).payload;
     auto id_to_name = [&level](int id) {
         return level.getItemRegistry().getItem(id)->getFullItemName();
     };
@@ -342,7 +362,7 @@ void dumpRecipes(VanillaData &data, ::Level &level)
                           {&entry.template_ingredient, &entry.base_ingredient, &entry.addition_ingredient}));
     }
 
-    for (const auto &entry : payload.potion_mixes) {
+    for (const auto &entry : payload.potion_mix_entries) {
         data.recipes.potion_mixes.push_back({
             {"input", {{"item", id_to_name(entry.from_item_id)}, {"data", entry.from_item_aux}}},
             {"reagent", {{"item", id_to_name(entry.reagent_item_id)}, {"data", entry.reagent_item_aux}}},
@@ -350,7 +370,7 @@ void dumpRecipes(VanillaData &data, ::Level &level)
         });
     }
 
-    for (const auto &entry : payload.container_mixes) {
+    for (const auto &entry : payload.container_mix_entries) {
         data.recipes.container_mixes.push_back({
             {"input", id_to_name(entry.from_item_id)},
             {"reagent", id_to_name(entry.reagent_item_id)},
@@ -358,15 +378,15 @@ void dumpRecipes(VanillaData &data, ::Level &level)
         });
     }
 
-    for (const auto &entry : payload.material_reducers) {
+    for (const auto &entry : payload.material_reducer_entries) {
         nlohmann::json json = {
             {"input", entry.from_item_key},
             {"outputs", {}},
         };
         for (const auto &item : entry.to_item_ids_and_counts) {
             json["outputs"].push_back({
-                {"item", id_to_name(item.to_item_id)},
-                {"count", item.to_item_count},
+                {"item", id_to_name(item.item_id)},
+                {"count", item.item_count},
             });
         }
         data.recipes.material_reducer.push_back(json);
@@ -385,7 +405,13 @@ void dumpBiomes(VanillaData &data, ::Level &level)
 VanillaData *VanillaData::get()
 {
     if (entt::locator<VanillaData>::has_value()) {
-        return &entt::locator<VanillaData>::value();
+        auto &cached = entt::locator<VanillaData>::value();
+        if (cached.recipes.shaped.is_null() && CraftingPacketCapture::hasPacket()) {
+            entt::locator<VanillaData>::reset();
+        }
+        else {
+            return &cached;
+        }
     }
 
     if (!entt::locator<EndstoneServer>::has_value()) {
@@ -416,7 +442,13 @@ VanillaData *VanillaData::get()
 VanillaData *VanillaData::collect()
 {
     if (entt::locator<VanillaData>::has_value()) {
-        return &entt::locator<VanillaData>::value();
+        auto &cached = entt::locator<VanillaData>::value();
+        if (cached.recipes.shaped.is_null() && CraftingPacketCapture::hasPacket()) {
+            entt::locator<VanillaData>::reset();
+        }
+        else {
+            return &cached;
+        }
     }
 
     if (!entt::locator<EndstoneServer>::has_value()) {

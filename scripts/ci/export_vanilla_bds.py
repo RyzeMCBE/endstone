@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export vanilla registries from official BDS 1.26.60 with Endstone on Linux."""
+"""Export vanilla registries from official BDS 1.26.70 with Endstone on Linux."""
 from __future__ import annotations
 
 import hashlib
@@ -17,7 +17,7 @@ from pathlib import Path
 REQUIRED = (
     "biomes.json", "block_palette.nbt", "block_states.json", "block_tags.json",
     "block_types.json", "creative_groups.json", "creative_items.nbt",
-    "item_components.nbt", "item_tags.json", "items.json", "recipes.json",
+    "item_components.nbt", "item_tags.json", "items.json",
 )
 
 
@@ -26,6 +26,8 @@ def main() -> int:
     server_dir = root / "bds-runtime"
     output = root / "export-output"
     output.mkdir(exist_ok=True)
+    if (server_dir / "data").exists() or (output / "data").exists():
+        raise RuntimeError("Use a fresh workspace to prevent stale exports")
     # Never launch Python from the repository root: its endstone/ source tree
     # would shadow the just-installed wheel (missing compiled endstone._python).
     runner_cwd = root / "bds-runner"
@@ -84,9 +86,9 @@ def main() -> int:
         if not path.is_file():
             raise RuntimeError("BDS version.txt was not created")
         version = path.read_text(encoding="utf-8").strip()
-        # Endstone may write its internal Minecraft version (26.60) rather than
-        # the marketing version (1.26.60) to version.txt. Both identify BDS 1.26.60.
-        if version not in ("26.60", "1.26.60"):
+        # Endstone may write its internal Minecraft version (26.70) rather than
+        # the marketing version (1.26.70) to version.txt. Both identify BDS 1.26.70.
+        if version not in ("26.70", "1.26.70"):
             raise RuntimeError("Unexpected BDS version " + repr(version))
         command("exportvanilla")
         await_log("Vanilla data export completed:", 600)
@@ -144,8 +146,14 @@ def main() -> int:
             "bytes": len(data), "sha256": hashlib.sha256(data).hexdigest()
         }
     else:
-        print("::notice::Jigsaw packet 313 unavailable without a connected client; 11 standard files still export.")
+        print("::notice::Jigsaw packet 313 unavailable without a connected client; 10 native files still export.")
 
+    recipes = output / "data" / "recipes.json"
+    if recipes.is_file():
+        contents = recipes.read_bytes()
+        if not json.loads(contents).get("shaped"):
+            errors.append("Empty native recipes")
+        files[recipes.name] = {"bytes": len(contents), "sha256": hashlib.sha256(contents).hexdigest()}
     if not started:
         errors.append("Server startup not confirmed")
     if not exported:
@@ -156,6 +164,8 @@ def main() -> int:
         "commit": os.getenv("GITHUB_SHA"),
         "workflow_run_id": os.getenv("GITHUB_RUN_ID"),
         "bds_version": version,
+        "native_recipes": recipes.is_file(),
+        "protocol": 2259,
         "server_started": started,
         "export_completed": exported,
         "jigsaw_packet_captured": jigsaw_captured,

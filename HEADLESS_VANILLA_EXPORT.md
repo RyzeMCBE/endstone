@@ -56,15 +56,11 @@ Para que el archivo este disponible:
 1. Inicia el BDS compatible y espera a que el servidor indique que ha arrancado.
 2. Conecta al menos un cliente Bedrock de version compatible y permite que BDS envie
    el paquete 313 (el paquete puede depender de la configuracion de worldgen del mundo).
-3. Ejecuta `exportvanilla` de nuevo. Se guardaran los 11 archivos habituales y,
+3. Ejecuta `exportvanilla` de nuevo. Se guardaran las recetas si se recibió CraftingData y los 10 archivos habituales y,
    si se capturo, tambien el paquete Jigsaw.
 
 Si BDS todavia no ha emitido el paquete, `exportvanilla` registra una advertencia
-y exporta los 11 archivos restantes; **no genera un paquete Jigsaw vacio**.
-
-En el exportador con interfaz, el menu `File > Export > Export All` incluye Jigsaw
-si ya se capturo, y `File > Export > Jigsaw Packet (313)` permite exportarlo por
-separado. Esta ultima opcion se habilita solo despues de una captura.
+y exporta los archivos disponibles; **no genera un paquete Jigsaw vacio**.
 
 Importante: este archivo binario **no es un NBT listo para importar**, sino
 un paquete Bedrock de red. Debe decodificarse usando el codec correspondiente.
@@ -73,17 +69,16 @@ anormal. Si necesitas Jigsaw sin conectar un cliente, habra que validar primero
 la ABI de JigsawStructureRegistry del BDS exacto; no debe reutilizarse el
 offset 600 de BDS 1.26.50/1.26.51 sin esa validacion.
 
-## Compatibilidad con BDS 1.26.60
+## BDS 1.26.70.3 · protocolo 2259
 
-Endstone oficial incorporo soporte para BDS 1.26.60 en la version 0.11.15
-(2026-10-28). La rama de este PR integra exactamente el commit de la release
-b4aaa87d2c5305e7d340168f824ac2e2ea722e44 mediante un merge de dos
-padres que preserva las modificaciones del fork.
+Esta rama integra Endstone v0.11.17 (8504e04d). El flujo export-vanilla-bds-linux tiene dos trabajos independientes.
 
-La integracion de codigo NO equivale a una compilacion y una prueba en BDS.
-El soporte real para 1.26.60.6 y la captura del paquete 313 siguen pendientes
-de validar con GitHub Actions y un servidor real.
+- reference verifica los 13 JSON del [volcado estable original](https://github.com/EndstoneMC/bedrock-data/tree/7106cbdd3cd937f343520f03234d01b117311a91) mediante SHA-256. Incluye recipes.json y jigsaw_structure_data.json en el formato propio de Endstone. Se puede reproducir con python3 scripts/ci/verify_reference.py RUTA_DEL_VOLCADO DIRECTORIO_NUEVO.
+- export compila el fork, inicia BDS y ejecuta exportvanilla. El manifiesto registra diez archivos obligatorios y las capturas opcionales. Usa un directorio limpio para cada ejecución.
 
+La versión oficial retiró la interfaz DevTools y la función privada fromRecipes. El exportador de consola conserva el formato de recetas del fork al recibir CraftingData (52). Para obtener esas recetas y Jigsaw en el formato nativo, conecta un cliente compatible y vuelve a ejecutar exportvanilla. Comprueba el manifiesto antes de usar los datos. Los JSON de referencia y los binarios del servidor se distribuyen en artefactos separados.
+
+La rama automation/export-vanilla-bds12660 conserva la implementación anterior.
 
 ## Compilar en Ubuntu
 

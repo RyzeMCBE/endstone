@@ -1,32 +1,52 @@
-name: Export vanilla BDS 1.26.60 (Linux)
+name: Export vanilla BDS 1.26.70 (Linux)
 
 on:
   workflow_dispatch:
   push:
     branches:
-      - automation/export-vanilla-bds12660
+      - automation/export-vanilla-bds12670
+  pull_request:
     paths:
       - '.github/workflows/export-vanilla-bds-linux.yml'
-      - 'scripts/ci/export_vanilla_bds.py'
 
 permissions:
   contents: read
 
 concurrency:
-  group: export-bds-12660-${{ github.ref }}
+  group: export-bds-12670-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
+  reference:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: EndstoneMC/bedrock-data
+          ref: 7106cbdd3cd937f343520f03234d01b117311a91
+          path: upstream-data
+          persist-credentials: false
+      - run: python3 scripts/ci/verify_reference.py upstream-data reference-output
+      - uses: actions/upload-artifact@v7
+        with:
+          name: endstone-reference-1.26.70.3-2259
+          path: reference-output/
+          if-no-files-found: error
+          retention-days: 30
+
   export:
-    name: Compile and run official BDS 1.26.60 (Linux x86_64)
-    runs-on: ubuntu-22.04
+    name: Compile and run official BDS 1.26.70 (Linux x86_64)
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     steps:
       - name: Checkout source and submodules
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          submodules: true
+          persist-credentials: false
 
       - name: Set up Clang 20 and libc++
         uses: ./.github/actions/setup-clang
@@ -52,7 +72,7 @@ jobs:
       - name: Install locally compiled Endstone
         run: |
           python -m pip install wheelhouse/endstone-*.whl
-          python -m endstone --version
+          (cd "$RUNNER_TEMP" && python -m endstone --version)
 
       - name: Start official BDS and run exportvanilla
         run: python -u scripts/ci/export_vanilla_bds.py
@@ -61,7 +81,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: vanilla-bds-1.26.60-linux-${{ github.run_id }}
+          name: vanilla-bds-1.26.70-linux-${{ github.run_id }}
           path: export-output/
           if-no-files-found: warn
           retention-days: 30

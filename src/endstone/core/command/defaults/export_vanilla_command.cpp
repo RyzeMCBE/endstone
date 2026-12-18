@@ -69,8 +69,11 @@ bool ExportVanillaCommand::execute(CommandSender &sender, const std::vector<std:
 
             logger.info("Writing vanilla data to {}...", output_path.string());
             auto files = devtools::exportAll(output_path, *data);
+            if (data->recipes.shaped.empty()) {
+                logger.warning("CraftingData unavailable. Connect a client and repeat exportvanilla for native recipes.");
+            }
             if (!devtools::JigsawPacketCapture::hasPacket()) {
-                logger.warning("Jigsaw packet 313 has not been captured. Connect a 1.26.60 client and rerun exportvanilla.");
+                logger.warning("Jigsaw packet 313 has not been captured. Connect a 1.26.70 client and rerun exportvanilla.");
             }
             for (const auto &file : files) {
                 logger.info("Exported {}", file.filename().string());
