@@ -65,11 +65,11 @@ void dumpBlockData(VanillaData &data, const ::Level &level)
     auto item_registry = level.getItemRegistry();
     auto block_registry = level.getBlockTypeRegistry();
     block_registry->forEachBlockType([&](const BlockType &block_type) {
-        const auto &name = block_type.getName().getString();
+        const std::string name(block_type.getName().getStringView());
 
         nlohmann::json tags;
         for (const auto &tag : block_type.getTags()) {
-            auto tag_name = tag.getString();
+            std::string tag_name(tag.getStringView());
             if (tag_name.rfind("minecraft:", 0) == std::string::npos) {
                 tag_name = "minecraft:" + tag_name;
             }
@@ -137,7 +137,7 @@ void dumpItemData(VanillaData &data, const ::Level &level)
         const auto &name = item->getFullItemName();
         nlohmann::json tags;
         for (const auto &tag : item->getTags()) {
-            auto tag_name = tag.getString();
+            std::string tag_name(tag.getStringView());
             tags.push_back(tag_name);
 
             if (!data.item_tags.contains(tag_name)) {
@@ -397,7 +397,7 @@ void dumpBiomes(VanillaData &data, ::Level &level)
 {
     auto &biomes = data.biomes;
     level.getBiomeRegistry().forEachBiome(
-        [&biomes](const Biome &biome) { biomes[biome.getFullName()] = {{"id", biome.getId()}}; });
+        [&biomes](const Biome &biome) { biomes[std::string(biome.getFullName())] = {{"id", biome.getId()}}; });
 }
 
 }  // namespace
